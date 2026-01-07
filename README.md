@@ -1,16 +1,51 @@
-# React + Vite
+# ASCII Playground
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A high-performance, secure, and cyberpunk-styled web application that converts your camera feed into real-time ASCII art. Built with React and Vite.
 
-Currently, two official plugins are available:
+## 🚀 Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Real-time Conversion**: Uses HTML5 Canvas to convert video frames to ASCII instantly.
+- **Cyberpunk Aesthetics**: High-contrast, dark mode interface with glassmorphism effects.
+- **Visual Filters**:
+  - **Edge Detection**: Sobel operator for "line art" style.
+  - **Invert**: Swap light/dark mapping.
+  - **Contrast & Brightness**: Fine-tune the feed for better ASCII separation.
+- **Customization**:
+  - **Color Picker**: Choose your own matrix color in Monochrome mode.
+  - **Character Sets**: Switch between Standard, Binary, Matrix, or type your own.
+  - **Resolution Density**: Adjustable density for performance or detail.
+- **Security**: Hardened with strict CSP and input validation.
 
-## React Compiler
+## 🛠️ Installation & Usage
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. **Clone the repository**
+   ```bash
+   git clone <repository-url>
+   cd ascii-playground
+   ```
 
-## Expanding the ESLint configuration
+2. **Install dependencies**
+   ```bash
+   npm install
+   ```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+3. **Run the development server**
+   ```bash
+   npm run dev
+   ```
+   Open your browser to the local URL (usually `http://localhost:5173`).
+
+4. **Allow Camera Access**: The app requires camera permissions to function. All processing is done locally in your browser.
+
+## 🔒 Security
+
+This application follows OWASP best practices:
+- **Strict CSP**: Content Security Policy blocks external scripts and unauthorized resources.
+- **Input Sanitization**: Custom character inputs are sanitized to remove control characters.
+- **Resource Limits**: Resolution and input lengths are capped to prevent Memory Denial of Service.
+
+## 💻 Tech Stack
+
+- **Frontend**: React (v18+), Vite
+- **Styling**: Inline CSS-in-JS for theme management
+- **Logic**: Custom `useAscii` hook for canvas operations

@@ -1,5 +1,6 @@
 // src/App.jsx
 import React, { useRef, useEffect, useState } from 'react';
+import { useAscii } from './hooks/useAscii';
 
 // --- STYLES ---
 const styles = {
@@ -25,6 +26,7 @@ const styles = {
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
+    backgroundColor: '#111', // Match canvas clear color
   },
   outputCanvas: {
     transform: 'scaleX(-1)', // Mirror effect
@@ -36,9 +38,9 @@ const styles = {
     bottom: 20,
     left: '50%',
     transform: 'translateX(-50%)',
-    width: '90%',
-    maxWidth: '600px',
-    backgroundColor: 'rgba(10, 10, 10, 0.85)',
+    width: '95%',
+    maxWidth: '800px', // Wider implementation for more controls
+    backgroundColor: 'rgba(10, 10, 10, 0.9)',
     backdropFilter: 'blur(12px)',
     borderRadius: '16px',
     border: '1px solid rgba(255,255,255,0.1)',
@@ -56,6 +58,7 @@ const styles = {
     flexDirection: 'column',
     gap: '6px',
     alignItems: 'center',
+    minWidth: '60px',
   },
   label: {
     fontSize: '9px',
@@ -64,10 +67,13 @@ const styles = {
     letterSpacing: '1px',
     fontWeight: '700',
     marginBottom: '2px',
+    textAlign: 'center',
+    width: '100%',
   },
   row: {
     display: 'flex',
     gap: '6px',
+    alignItems: 'center',
   },
   button: {
     padding: '6px 10px',
@@ -80,11 +86,13 @@ const styles = {
     fontWeight: '600',
     minWidth: '35px',
     textAlign: 'center',
+    transition: 'all 0.2s',
   },
   activeButton: {
     background: '#fff',
     color: '#000',
     border: '1px solid #fff',
+    boxShadow: '0 0 10px rgba(255,255,255,0.3)',
   },
   actionButton: {
     padding: '8px 12px',
@@ -100,8 +108,9 @@ const styles = {
     accentColor: '#fff',
     cursor: 'pointer',
     width: '80px',
+    height: '4px',
+    borderRadius: '2px',
   },
-  // New style for the custom input
   textInput: {
     background: '#222',
     border: '1px solid #444',
@@ -111,28 +120,41 @@ const styles = {
     fontSize: '11px',
     fontFamily: 'monospace',
     textAlign: 'center',
-    width: '100%',
+    width: '120px',
     marginTop: '4px',
     outline: 'none',
+  },
+  colorInput: {
+    width: '30px',
+    height: '30px',
+    padding: '0',
+    border: 'none',
+    borderRadius: '50%',
+    overflow: 'hidden',
+    cursor: 'pointer',
+    background: 'none',
   }
 };
 
 const CHAR_SETS = {
   standard: " .:-=+*#%@█",
   binary: " 01",
-  braille: "⠀⠄⠆⠇⠋⠙⠷⠾⣿", 
-  blocks: " ░▒▓█"
+  retro: " ░▒▓█", // renamed from blocks
+  matrix: " ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ",
 };
 
 function App() {
   const [resolution, setResolution] = useState(100);
   const [chars, setChars] = useState(CHAR_SETS.standard);
-  const [useColor, setUseColor] = useState(false); 
-  
-  // Fixed Font Size
-  const fontSize = 40;
-  
-  const [fitMode, setFitMode] = useState('cover'); 
+  const [useColor, setUseColor] = useState(false);
+  const [fitMode, setFitMode] = useState('cover');
+
+  // New States for Visuals
+  const [invert, setInvert] = useState(false);
+  const [edgeDetection, setEdgeDetection] = useState(false);
+  const [contrast, setContrast] = useState(100);
+  const [brightness, setBrightness] = useState(100);
+  const [monoColor, setMonoColor] = useState('#00ff00'); // Default nice green
 
   const videoRef = useRef(null);
   const hiddenCanvasRef = useRef(null);
@@ -140,10 +162,10 @@ function App() {
 
   useEffect(() => {
     const constraints = {
-      video: { 
-        facingMode: "user", 
+      video: {
+        facingMode: "user",
         width: { ideal: 1280 },
-        height: { ideal: 720 } 
+        height: { ideal: 720 }
       }
     };
 
@@ -157,170 +179,144 @@ function App() {
       .catch(err => console.error("Error accessing camera:", err));
   }, []);
 
-  useEffect(() => {
-    let animationId;
-    let lastFrameTime = 0;
-    const targetFPS = 30; 
-
-    const renderFrame = (timestamp) => {
-      if (timestamp - lastFrameTime < 1000 / targetFPS) {
-        animationId = requestAnimationFrame(renderFrame);
-        return;
-      }
-      lastFrameTime = timestamp;
-
-      const video = videoRef.current;
-      const hiddenCanvas = hiddenCanvasRef.current;
-      const displayCanvas = displayCanvasRef.current;
-
-      if (video && video.readyState === video.HAVE_ENOUGH_DATA && hiddenCanvas && displayCanvas) {
-        
-        const w = resolution;
-        const aspectRatio = video.videoHeight / video.videoWidth;
-        const h = Math.floor(w * aspectRatio * 0.6); 
-
-        hiddenCanvas.width = w;
-        hiddenCanvas.height = h;
-        
-        // Mobile Optimization: Cap max density
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-        displayCanvas.width = (w * fontSize * 0.6) * dpr;
-        displayCanvas.height = (h * fontSize) * dpr;
-
-        const ctxDisplay = displayCanvas.getContext('2d');
-        ctxDisplay.scale(dpr, dpr); 
-
-        const ctxHidden = hiddenCanvas.getContext('2d', { willReadFrequently: true });
-
-        ctxHidden.drawImage(video, 0, 0, w, h);
-        const imageData = ctxHidden.getImageData(0, 0, w, h);
-        const data = imageData.data;
-
-        ctxDisplay.fillStyle = '#000';
-        ctxDisplay.fillRect(0, 0, displayCanvas.width / dpr, displayCanvas.height / dpr); 
-        
-        ctxDisplay.font = `${fontSize}px "Courier New", monospace`;
-        ctxDisplay.textBaseline = 'top';
-
-        for (let i = 0; i < h; i++) {
-          for (let j = 0; j < w; j++) {
-            const pixelIndex = (i * w + j) * 4;
-            const r = data[pixelIndex];
-            const g = data[pixelIndex + 1];
-            const b = data[pixelIndex + 2];
-            const avg = (r + g + b) / 3;
-            
-            // Safety check: ensure chars string is not empty
-            const len = chars.length;
-            if (len > 0) {
-              const charIndex = Math.floor((avg / 255) * (len - 1));
-              const char = chars[charIndex];
-
-              if (useColor) {
-                ctxDisplay.fillStyle = `rgb(${r},${g},${b})`;
-              } else {
-                ctxDisplay.fillStyle = '#0f0'; 
-              }
-
-              ctxDisplay.fillText(char, j * (fontSize * 0.6), i * fontSize);
-            }
-          }
-        }
-      }
-      animationId = requestAnimationFrame(renderFrame);
-    };
-
-    renderFrame(0);
-    return () => cancelAnimationFrame(animationId);
-  }, [resolution, chars, useColor, fontSize]);
+  // Use the custom hook for logic
+  useAscii({
+    videoRef,
+    hiddenCanvasRef,
+    displayCanvasRef,
+    chars,
+    resolution,
+    useColor,
+    invert,
+    edgeDetection,
+    contrast,
+    brightness,
+    monoColor
+  });
 
   const saveImage = () => {
     const link = document.createElement('a');
-    link.download = `ascii-snap-${Date.now()}.png`;
+    link.download = `ascii-visual-${Date.now()}.png`;
     link.href = displayCanvasRef.current.toDataURL();
     link.click();
   };
 
-  const saveText = () => {
-    const hiddenCanvas = hiddenCanvasRef.current;
-    if(!hiddenCanvas) return;
-    const ctx = hiddenCanvas.getContext('2d');
-    const w = hiddenCanvas.width;
-    const h = hiddenCanvas.height;
-    const data = ctx.getImageData(0,0,w,h).data;
-    
-    let output = "";
-    for (let i = 0; i < h; i++) {
-      for (let j = 0; j < w; j++) {
-        const offset = (i * w + j) * 4;
-        const avg = (data[offset] + data[offset + 1] + data[offset + 2]) / 3;
-        const len = chars.length;
-        if (len > 0) {
-            const charIndex = Math.floor((avg / 255) * (len - 1));
-            output += chars[charIndex];
-        }
-      }
-      output += "\n";
-    }
-    const blob = new Blob([output], {type: "text/plain;charset=utf-8"});
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `ascii-snap-${Date.now()}.txt`;
-    link.click();
+  // Security Function: Sanitize Input
+  const handleCharInput = (e) => {
+    const val = e.target.value;
+    // Limit length to 64 chars to prevent memory issues
+    if (val.length > 64) return;
+    // Remove control characters (checking range 0-31)
+    // eslint-disable-next-line no-control-regex
+    const sanitized = val.replace(/[\x00-\x1F]/g, '');
+    setChars(sanitized);
   };
 
   return (
     <div style={styles.container}>
+      {/* Hidden elements for processing */}
       <video ref={videoRef} style={{ display: 'none' }} playsInline muted />
       <canvas ref={hiddenCanvasRef} style={{ display: 'none' }} />
+
       <div style={styles.displayArea}>
-        <canvas ref={displayCanvasRef} style={{...styles.outputCanvas, objectFit: fitMode}} />
+        <canvas ref={displayCanvasRef} style={{ ...styles.outputCanvas, objectFit: fitMode }} />
       </div>
+
       <div style={styles.controls}>
-        
-        {/* Save Buttons */}
+
+        {/* Save Group */}
         <div style={styles.controlGroup}>
           <span style={styles.label}>Save</span>
+          <button style={styles.actionButton} onClick={saveImage}>PNG</button>
+        </div>
+
+        <div style={{ width: '1px', height: '30px', background: '#333' }}></div>
+
+        {/* View Mode Group */}
+        <div style={styles.controlGroup}>
+          <span style={styles.label}>Mode</span>
           <div style={styles.row}>
-            <button style={styles.actionButton} onClick={saveImage}>PNG</button>
-            <button style={{...styles.actionButton, background: '#444'}} onClick={saveText}>TXT</button>
+            <button
+              title="Full/Fit"
+              style={{ ...styles.button, ...(fitMode === 'cover' ? styles.activeButton : {}) }}
+              onClick={() => setFitMode(fitMode === 'cover' ? 'contain' : 'cover')}>
+              {fitMode === 'cover' ? 'FULL' : 'FIT'}
+            </button>
+            <button
+              title="RGB / Monochrome"
+              style={{ ...styles.button, ...(useColor ? styles.activeButton : {}) }}
+              onClick={() => setUseColor(!useColor)}>
+              {useColor ? "RGB" : "MONO"}
+            </button>
           </div>
         </div>
 
-        {/* Fit and Style Controls */}
-        <div style={styles.controlGroup}>
-            <span style={styles.label}>View</span>
-            <div style={styles.row}>
-              <button style={{...styles.button, ...(fitMode === 'cover' ? styles.activeButton : {})}} onClick={() => setFitMode('cover')}>Full</button>
-              <button style={{...styles.button, ...(useColor ? styles.activeButton : {})}} onClick={() => setUseColor(!useColor)}>
-                  {useColor ? "RGB" : "Mono"}
-              </button>
-            </div>
-        </div>
-
-        {/* Density Slider */}
-        <div style={styles.controlGroup}>
-          <span style={styles.label}>Density ({resolution})</span>
-          <input type="range" min="40" max="140" value={resolution} onChange={e => setResolution(Number(e.target.value))} style={styles.slider} />
-        </div>
-
-        {/* Characters with Custom Input */}
-        <div style={styles.controlGroup}>
-          <span style={styles.label}>Characters</span>
-          <div style={styles.row}>
-             <button style={styles.button} onClick={() => setChars(CHAR_SETS.standard)}>@</button>
-             <button style={styles.button} onClick={() => setChars(CHAR_SETS.binary)}>01</button>
-             <button style={styles.button} onClick={() => setChars(CHAR_SETS.blocks)}>█</button>
+        {/* Color Picker (Conditional) */}
+        {!useColor && (
+          <div style={styles.controlGroup}>
+            <span style={styles.label}>Tint</span>
+            <input
+              type="color"
+              value={monoColor}
+              onChange={e => setMonoColor(e.target.value)}
+              style={styles.colorInput}
+              title="Choose text color"
+            />
           </div>
-          {/* THE NEW INPUT FIELD */}
-          <input 
-            type="text" 
-            value={chars} 
-            onChange={(e) => setChars(e.target.value)}
+        )}
+
+        <div style={{ width: '1px', height: '30px', background: '#333' }}></div>
+
+        {/* Filters Group */}
+        <div style={styles.controlGroup}>
+          <span style={styles.label}>Filters</span>
+          <div style={styles.row}>
+            <button
+              title="Invert Colors"
+              style={{ ...styles.button, ...(invert ? styles.activeButton : {}) }}
+              onClick={() => setInvert(!invert)}>
+              INV
+            </button>
+            <button
+              title="Edge Detection"
+              style={{ ...styles.button, ...(edgeDetection ? styles.activeButton : {}) }}
+              onClick={() => setEdgeDetection(!edgeDetection)}>
+              EDGE
+            </button>
+          </div>
+        </div>
+
+        {/* Adjustments */}
+        <div style={styles.controlGroup}>
+          <span style={styles.label}>Contrast</span>
+          <input type="range" min="50" max="200" value={contrast} onChange={e => setContrast(Number(e.target.value))} style={styles.slider} />
+        </div>
+        <div style={styles.controlGroup}>
+          <span style={styles.label}>Bright</span>
+          <input type="range" min="50" max="200" value={brightness} onChange={e => setBrightness(Number(e.target.value))} style={styles.slider} />
+        </div>
+
+        <div style={{ width: '1px', height: '30px', background: '#333' }}></div>
+
+        {/* Char Map & Density */}
+        <div style={styles.controlGroup}>
+          <span style={styles.label}>Map</span>
+          <div style={styles.row}>
+            <button style={styles.button} onClick={() => setChars(CHAR_SETS.standard)}>@</button>
+            <button style={styles.button} onClick={() => setChars(CHAR_SETS.binary)}>01</button>
+            <button style={styles.button} onClick={() => setChars(CHAR_SETS.matrix)}>MATRIX</button>
+          </div>
+          <input
+            type="text"
+            value={chars}
+            onChange={handleCharInput}
             style={styles.textInput}
-            placeholder="Type anything..."
+            placeholder="Custom chars..."
           />
+        </div>
+        <div style={styles.controlGroup}>
+          <span style={styles.label}>Density</span>
+          <input type="range" min="40" max="150" value={resolution} onChange={e => setResolution(Number(e.target.value))} style={styles.slider} />
         </div>
 
       </div>
